@@ -297,9 +297,12 @@
             const d=await jFetch(`${PROXY}/yahoo/v8/finance/chart/${encodeURIComponent(sym)}`);
             if (tileStale(id,g)) return;
             const m=d.chart?.result?.[0]?.meta;
-            const p=m?.regularMarketPrice, prev=m?.chartPreviousClose ?? m?.previousClose, t=m?.regularMarketTime;
-            if(!p||!prev) throw new Error('empty quote');
-            const diff=p-prev, pct=(diff/prev)*100;
+            const p=m?.regularMarketPrice, prev=m?.previousClose ?? m?.chartPreviousClose, t=m?.regularMarketTime;
+            if(!Number.isFinite(p)) throw new Error('empty quote');
+            // Yahoo's chart previous-close fields can lag; prefer its reported daily change.
+            const diff=m.regularMarketChange ?? m.fulldayChange ?? (prev>0 ? p-prev : NaN);
+            const pct=m.regularMarketChangePercent ?? m.fulldayChangePercent ?? (diff/(p-diff))*100;
+            if(!Number.isFinite(diff)||!Number.isFinite(pct)) throw new Error('empty change');
             setMktPriceSub(id, fmt(p,dp), mkSub(diff,pct,mode), diff>=0);
             // Yahoo's chart meta omits marketState; infer open/closed from currentTradingPeriod.regular.
             // Fade only when market is open AND the feed is lagging — off-hours "last close" is authoritative, not stale.
